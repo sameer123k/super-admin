@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity, AlertTriangle, ArrowRight, Ban, Bell,
-  Building2, LayoutDashboard, LogOut, Megaphone, Search, Settings,
+  Building2, LayoutDashboard, LogOut, Megaphone, Menu, Search, Settings,
   ShieldCheck, SlidersHorizontal, Truck, Users, Wrench, CreditCard, Receipt, Check
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -25,17 +25,33 @@ function App() {
   const [admin, setAdmin] = useState(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState("dashboard");
+  const [pageLoading, setPageLoading] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     api("/auth/me").then(setAdmin).catch(() => setAdmin(null)).finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!admin) return undefined;
+    setPageLoading(true);
+    const timer = window.setTimeout(() => setPageLoading(false), 300);
+    return () => window.clearTimeout(timer);
+  }, [page, admin]);
 
   if (loading) return <div className="loading">Loading secure workspace…</div>;
   if (!admin) return <Login onLogin={(data) => setAdmin(data.admin)} />;
 
   return (
     <div className="admin-shell">
-      <aside>
+      {pageLoading && (
+        <div className="global-route-loader" role="status" aria-live="polite" aria-label="Loading page">
+          <span className="global-loader-spinner" />
+          <strong>Loading…</strong>
+        </div>
+      )}
+      {sidebarOpen && <button className="mobile-sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
+      <aside className={sidebarOpen ? "open" : ""}>
         <div className="brand"><ShieldCheck /><div><strong>Transport Hisab</strong><span>Super Admin</span></div></div>
         <nav>
           {[
@@ -47,23 +63,38 @@ function App() {
             ["payment-requests", Receipt, "Payment requests"],
             ["payment-settings", Settings, "Payment settings"],
             ["notifications", Bell, "Security alerts"],
-            ["activity", Activity, "Login activity"],
             ["maintenance", Wrench, "Maintenance"],
             ["announcements", Megaphone, "Announcements"],
-            ["settings", SlidersHorizontal, "Global settings"],
-            ["audit", ShieldCheck, "Audit logs"]
+            ["settings", SlidersHorizontal, "Global settings"]
           ].map(([key, Icon, label]) => (
-            <button key={key} className={page === key ? "active" : ""} onClick={() => setPage(key)}>
+            <button key={key} className={page === key ? "active" : ""} onClick={() => { setPage(key); setSidebarOpen(false); }}>
               <Icon size={18} />{label}
             </button>
           ))}
         </nav>
-        <button className="logout" onClick={async () => { await api("/auth/logout", { method: "POST" }); setAdmin(null); }}>
-          <LogOut size={18} />Logout
-        </button>
       </aside>
       <main>
-        <header><div><span className="eyebrow">Owner workspace</span><h1>{page.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</h1></div><div className="owner"><span>{admin.admin?.email || admin.email}</span><ShieldCheck size={18} /></div></header>
+        <header>
+          <div className="header-title-row">
+            <button className="mobile-menu-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={20}/></button>
+            <div><span className="eyebrow">Owner workspace</span><h1>{page.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</h1></div>
+          </div>
+          <div className="header-admin-actions">
+            <div className="owner">
+              <span className="owner-avatar">{(admin.admin?.name || admin.name || "Super Admin").charAt(0).toUpperCase()}</span>
+              <div className="owner-copy">
+                <strong>{admin.admin?.name || admin.name || "Super Admin"}</strong>
+                <span>{admin.admin?.email || admin.email}</span>
+              </div>
+            </div>
+            <button
+              className="header-logout"
+              onClick={async () => { await api("/auth/logout", { method: "POST" }); setAdmin(null); }}
+            >
+              <LogOut size={17} />Logout
+            </button>
+          </div>
+        </header>
         {page === "dashboard" && <Dashboard />}
         {page === "businesses" && <BusinessesPage />}
         {page === "users" && <UsersPage />}
@@ -72,11 +103,9 @@ function App() {
         {page === "payment-requests" && <PaymentRequestsPage />}
         {page === "payment-settings" && <PaymentSettingsPage />}
         {page === "notifications" && <NotificationsPage />}
-        {page === "activity" && <ActivityPage />}
         {page === "maintenance" && <MaintenancePage />}
         {page === "announcements" && <AnnouncementsPage />}
         {page === "settings" && <SettingsPage />}
-        {page === "audit" && <AuditPage />}
       </main>
     </div>
   );
@@ -113,31 +142,26 @@ function Dashboard() {
   useEffect(() => { api("/dashboard").then(setData).catch(console.error); }, []);
   if (!data) return <div className="empty">Loading dashboard…</div>;
   const cards = [
-    ["Total users", data.cards.totalUsers, Users],
-    ["Online now", data.cards.onlineUsers, Activity],
-    ["Logged in", data.cards.loggedInUsers, Users],
-    ["Active", data.cards.activeUsers, ShieldCheck],
-    ["Blocked", data.cards.blockedUsers, Ban],
-    ["New (7 days)", data.cards.newRegistrations, Bell],
-    ["Failed logins", data.cards.failedLogins, AlertTriangle],
-    ["Businesses", data.cards.totalBusinesses, Building2],
-    ["Suspended", data.cards.suspendedBusinesses, Ban],
-    ["Security alerts", data.cards.unreadNotifications, Bell]
+    ["Total received", `₹${Number(data.cards.totalReceivedAmount || 0).toLocaleString("en-IN")}`, CreditCard, "blue"],
+    ["Total users", data.cards.totalUsers, Users, "violet"],
+    ["Active users", data.cards.activeUsers, ShieldCheck, "green"],
+    ["Businesses", data.cards.totalBusinesses, Building2, "cyan"],
+    ["Suspended", data.cards.suspendedBusinesses, Ban, "orange"],
+    ["Security alerts", data.cards.unreadNotifications, Bell, "red"]
   ];
-  cards.unshift(["Total received", `₹${Number(data.cards.totalReceivedAmount || 0).toLocaleString("en-IN")}`, CreditCard]);
   return (
     <>
-      <div className="metric-grid">{cards.map(([label, value, Icon]) => (
-        <article className="metric" key={label}><div><span>{label}</span><strong>{value}</strong></div><Icon /></article>
+      <div className="metric-grid">{cards.map(([label, value, Icon, tone]) => (
+        <article className={`metric metric-${tone}`} key={label}>
+          <div className="metric-copy"><span>{label}</span><strong>{value}</strong></div>
+          <span className="metric-icon"><Icon /></span>
+        </article>
       ))}</div>
       <section className="panel">
         <div className="panel-head"><div><span className="eyebrow">30-day trend</span><h2>User growth</h2></div></div>
         <div className="chart"><ResponsiveContainer width="100%" height={300}>
           <BarChart data={data.growth}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="_id" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="users" fill="#2563eb" radius={[6, 6, 0, 0]} /></BarChart>
         </ResponsiveContainer></div>
-      </section>
-      <section className="panel"><div className="panel-head"><h2>Recent admin activity</h2></div>
-        <div className="activity-list">{data.recentActivity.map((item) => <div key={item._id}><span>{item.action.replaceAll("_", " ")}</span><small>{new Date(item.createdAt).toLocaleString()}</small></div>)}</div>
       </section>
     </>
   );
@@ -229,14 +253,14 @@ function OperationsPage() {
 
 function NotificationsPage() {
   const [data, setData] = useState({ items: [], unreadCount: 0 });
-  const [blockedEmails, setBlockedEmails] = useState([]);
   async function load() {
-    const [notifications, blocked] = await Promise.all([
-      api("/notifications"),
-      api("/blocked-emails")
-    ]);
-    setData(notifications);
-    setBlockedEmails(blocked.items);
+    const notifications = await api("/notifications");
+    const items = (notifications.items || []).filter((item) => item.type === "security_alert");
+    setData({
+      ...notifications,
+      items,
+      unreadCount: items.filter((item) => !item.readAt).length
+    });
   }
   useEffect(() => { load(); }, []);
   async function update(id, action) {
@@ -255,7 +279,7 @@ function NotificationsPage() {
     <>
     <section className="panel">
       <div className="panel-head">
-        <div><span className="eyebrow">Security center</span><h2>Login alerts</h2></div>
+        <div><span className="eyebrow">Security center</span><h2>Security alerts</h2></div>
         <span className={`badge ${data.unreadCount ? "blocked" : "active"}`}>{data.unreadCount} unread</span>
       </div>
       <div className="notification-center">
@@ -278,12 +302,6 @@ function NotificationsPage() {
           </article>
         )) : <div className="empty">No security notifications.</div>}
       </div>
-    </section>
-    <section className="panel">
-      <div className="panel-head"><div><span className="eyebrow">Login protection</span><h2>Blocked email addresses</h2></div><span className="badge">{blockedEmails.length} blocked</span></div>
-      {blockedEmails.length ? <div className="blocked-email-list">{blockedEmails.map((item) => (
-        <article key={item._id}><div><strong>{item.email}</strong><span>{item.reason}</span></div><button onClick={() => unblock(item._id)}>Unblock</button></article>
-      ))}</div> : <div className="empty">No email addresses are blocked.</div>}
     </section>
     </>
   );
