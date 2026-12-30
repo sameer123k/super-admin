@@ -78,12 +78,27 @@ button {
   background: #ffffffef;
   backdrop-filter: blur(18px);
   padding: 42px;
-  border-radius: 24px;
+  border-radius: 28px;
   border: 1px solid #ffffffaa;
   box-shadow: 0 30px 80px #02061755;
   position: relative;
   z-index: 1;
   animation: rise .55s ease-out;
+}
+
+.login-card label {
+  margin: 14px 0;
+}
+
+.login-card input {
+  padding: 13px 15px;
+  border-radius: 12px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.login-card input:focus {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 4px #2563eb18;
 }
 
 .login-icon {
@@ -177,7 +192,32 @@ textarea {
 
 .login-card button {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+.login-card button.text-link {
+  width: auto;
+  margin: 16px auto 0;
+  padding: 4px;
+  display: block;
+  color: #2563eb;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  border-radius: 0;
+}
+
+.login-card button.text-link:hover {
+  color: #1d4ed8;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  filter: none;
 }
 
 .alert {

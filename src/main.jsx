@@ -8,7 +8,8 @@ import {
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import "./style.css";
 
-const API = `${import.meta.env.VITE_API_BASE_URL || "http://localhost:5000"}/api/super-admin`;
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "" : "http://localhost:5000");
+const API = `${API_BASE_URL}/api/super-admin`;
 
 async function api(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
@@ -114,14 +115,29 @@ function App() {
 function Login({ onLogin }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={async (event) => {
         event.preventDefault();
         setBusy(true); setError("");
         try {
-          const data = await api("/auth/login", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
-          onLogin(data);
+          const values = Object.fromEntries(new FormData(event.currentTarget));
+          if (recovering) {
+            await api("/auth/recover", {
+              method: "POST",
+              body: JSON.stringify({
+                email: values.email,
+                recoveryCode: values.recoveryCode,
+                newPassword: values.newPassword
+              })
+            });
+            setRecovering(false);
+            setError("Password reset. Sign in with the new password.");
+          } else {
+            const data = await api("/auth/login", { method: "POST", body: JSON.stringify(values) });
+            onLogin(data);
+          }
         } catch (e) { setError(e.message); } finally { setBusy(false); }
       }}>
         <div className="login-icon"><ShieldCheck /></div>
@@ -130,8 +146,20 @@ function Login({ onLogin }) {
         <p>Owner-only control center for Transport Hisab.</p>
         {error && <div className="alert">{error}</div>}
         <label>Email address<input name="email" type="email" required autoComplete="username" /></label>
-        <label>Password<input name="password" type="password" required minLength={8} autoComplete="current-password" /></label>
-        <button disabled={busy}>{busy ? "Verifying…" : "Secure sign in"}<ArrowRight size={18} /></button>
+        {recovering ? (
+          <>
+            <label>Owner recovery code<input name="recoveryCode" type="password" required minLength={32} autoComplete="off" /></label>
+            <label>New password<input name="newPassword" type="password" required minLength={8} autoComplete="new-password" /></label>
+            <button disabled={busy}>{busy ? "Resetting…" : "Reset password"}<ArrowRight size={18} /></button>
+            <button type="button" className="text-link" onClick={() => { setRecovering(false); setError(""); }}>Back to sign in</button>
+          </>
+        ) : (
+          <>
+            <label>Password<input name="password" type="password" required minLength={8} autoComplete="current-password" /></label>
+            <button disabled={busy}>{busy ? "Verifying…" : "Secure sign in"}<ArrowRight size={18} /></button>
+            <button type="button" className="text-link" onClick={() => { setRecovering(true); setError(""); }}>Forgot password?</button>
+          </>
+        )}
       </form>
     </div>
   );
@@ -481,6 +509,8 @@ function SettingsPage() {
     ["announcementsEnabled", "User announcements"]
   ];
   return (
+    <>
+    <OwnerAccountSection />
     <section className="panel">
       <div className="panel-head"><div><span className="eyebrow">System-wide controls</span><h2>Global software settings</h2></div>{saved && <span className="badge active">Saved</span>}</div>
       <form className="form-grid" onSubmit={save}>
@@ -496,6 +526,49 @@ function SettingsPage() {
           <label className="toggle" key={key}><input type="checkbox" checked={Boolean(settings[key])} onChange={(e) => setSettings({ ...settings, [key]: e.target.checked })} /><span>{label}</span></label>
         ))}</div>
         <button>Save global settings</button>
+      </form>
+    </section>
+    </>
+  );
+}
+
+function OwnerAccountSection() {
+  const [form, setForm] = useState({ currentPassword: "", email: "", newPassword: "", confirmPassword: "" });
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  async function save(event) {
+    event.preventDefault();
+    setMessage(""); setError("");
+    if (form.newPassword && form.newPassword !== form.confirmPassword) {
+      setError("New passwords do not match.");
+      return;
+    }
+    try {
+      await api("/auth/account", {
+        method: "PUT",
+        body: JSON.stringify({
+          currentPassword: form.currentPassword,
+          email: form.email || undefined,
+          newPassword: form.newPassword || undefined
+        })
+      });
+      setForm({ currentPassword: "", email: "", newPassword: "", confirmPassword: "" });
+      setMessage("Owner credentials updated. Please sign in again.");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head"><div><span className="eyebrow">Owner security</span><h2>Change login email or password</h2></div></div>
+      <form className="form-grid" onSubmit={save}>
+        {error && <div className="alert">{error}</div>}
+        {message && <div className="badge active">{message}</div>}
+        <label>Current password<input type="password" value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} required autoComplete="current-password" /></label>
+        <label>New email (optional)<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label>
+        <label>New password (optional)<input type="password" minLength={8} value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} autoComplete="new-password" /></label>
+        <label>Confirm new password<input type="password" minLength={8} value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} autoComplete="new-password" /></label>
+        <button>Update owner credentials</button>
       </form>
     </section>
   );
